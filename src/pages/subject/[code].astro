@@ -1,0 +1,131 @@
+---
+import PdfCard from '../../components/PdfCard.astro';
+import {
+  GENERAL_SUBJECT_CODE,
+  GENERAL_SUBJECT_NAME,
+  getSemester,
+  getSubjectByCode,
+} from '../../data/syllabus';
+import Layout from '../../layouts/Layout.astro';
+import { isAdminAuthenticated } from '../../lib/adminAuth';
+import { readClientToken } from '../../lib/clientToken';
+import { getUploadMode, listNotesBySubject } from '../../lib/db';
+
+const rawCode = (Astro.params.code ?? '').trim().toUpperCase();
+const semParam = Astro.url.searchParams.get('sem');
+const parsedSem = semParam ? Number(semParam) : null;
+
+const match = getSubjectByCode(rawCode);
+const fallbackSemester =
+  parsedSem && Number.isInteger(parsedSem) ? getSemester(parsedSem) : undefined;
+
+const isGeneral = rawCode === GENERAL_SUBJECT_CODE;
+
+if (!match && !isGeneral) {
+  return Astro.redirect(fallbackSemester ? `/sem/${fallbackSemester.id}` : '/');
+}
+
+const semester = match?.semester ?? fallbackSemester;
+const subjectCode = match?.subject.code ?? GENERAL_SUBJECT_CODE;
+const subjectName = match?.subject.name ?? GENERAL_SUBJECT_NAME;
+
+const isAdmin = isAdminAuthenticated(Astro.cookies);
+const uploadMode = await getUploadMode();
+const canContribute = isAdmin || uploadMode !== 'admin_only';
+const clientToken = readClientToken(Astro.cookies);
+const notes = await listNotesBySubject(
+  semester?.id ?? null,
+  subjectCode,
+  clientToken
+);
+---
+
+<Layout
+  title={`${subjectCode} · ${subjectName} — FYN | PESCE Mandya CSE`}
+  showCompactSearch={true}
+  defaultSemester={semester?.id}
+  defaultSubjectCode={subjectCode}
+>
+  <section class="border-b border-hairline bg-surface">
+    <div class="mx-auto max-w-[1200px] px-4 py-10 sm:px-6 sm:py-12">
+      <nav aria-label="Breadcrumb" class="font-mono text-[12px] text-mute">
+        <a href="/" class="hover:text-ink transition-colors">Home</a>
+        {semester && (
+          <>
+            <span class="mx-2">/</span>
+            <a href={`/sem/${semester.id}`} class="hover:text-ink transition-colors">
+              {semester.label}
+            </a>
+          </>
+        )}
+        <span class="mx-2">/</span>
+        <span class="text-ink">{subjectCode}</span>
+      </nav>
+
+      <div class="mt-4 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+        <div>
+          <div class="flex flex-wrap items-center gap-2">
+            {semester && (
+              <span class="rounded-[6px] border border-hairline bg-surface-soft px-2 py-0.5 font-mono text-[11px] font-medium text-ink">
+                {semester.shortLabel}
+              </span>
+            )}
+            <span class="rounded-[6px] border border-hairline px-2 py-0.5 font-mono text-[11px] font-medium text-body">
+              {subjectCode}
+            </span>
+          </div>
+          <h1 class="mt-2.5 text-[28px] sm:text-[36px] font-semibold tracking-[-0.03em] leading-tight text-ink">
+            {subjectName}
+          </h1>
+          <p class="mt-1.5 font-mono text-[12px] text-mute">
+            {notes.length} {notes.length === 1 ? 'uploaded PDF' : 'uploaded PDFs'}
+          </p>
+        </div>
+
+        {canContribute && (
+          <button
+            type="button"
+            data-open-contribute
+            data-default-semester={semester ? String(semester.id) : '1'}
+            data-default-subject={subjectCode}
+            class="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-ink px-5 text-[14px] font-medium text-surface transition-opacity hover:opacity-85 cursor-pointer self-start sm:self-auto"
+          >
+            Upload PDF for {subjectCode}
+          </button>
+        )}
+      </div>
+    </div>
+  </section>
+
+  <section class="mx-auto max-w-[1200px] px-4 py-10 sm:px-6 sm:py-12">
+    {notes.length > 0 ? (
+      <div class="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+        {notes.map((note) => (
+          <PdfCard note={note} />
+        ))}
+      </div>
+    ) : (
+      <div class="rounded-[12px] border border-hairline bg-surface p-8 text-center">
+        <p class="text-[16px] font-medium text-ink">
+          No PDFs uploaded for {subjectCode} yet
+        </p>
+        <p class="mt-1 text-[14px] text-body">
+          {canContribute
+            ? 'Share your class notes, module summaries, or lab manuals with the batch.'
+            : 'PDFs published by the CSE admin for this subject will appear here.'}
+        </p>
+        {canContribute && (
+          <button
+            type="button"
+            data-open-contribute
+            data-default-semester={semester ? String(semester.id) : '1'}
+            data-default-subject={subjectCode}
+            class="mt-4 inline-flex h-9 items-center rounded-full bg-ink px-4 text-[13px] font-medium text-surface hover:opacity-85 cursor-pointer"
+          >
+            Contribute PDF
+          </button>
+        )}
+      </div>
+    )}
+  </section>
+</Layout>

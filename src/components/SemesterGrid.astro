@@ -1,0 +1,69 @@
+---
+import { SYLLABUS } from '../data/syllabus';
+
+interface Props {
+  semesterCounts: Record<number, number>;
+}
+
+const { semesterCounts } = Astro.props;
+---
+
+<section id="semesters" class="mx-auto max-w-[1200px] px-4 py-12 sm:px-6 sm:py-16">
+  <div class="mb-6 flex flex-wrap items-end justify-between gap-4">
+    <div>
+      <p class="font-mono text-[12px] font-medium uppercase tracking-wider text-mute">
+        SEMESTER DIRECTORY
+      </p>
+      <h2 class="mt-1 text-[28px] sm:text-[32px] font-semibold tracking-[-0.04em] leading-tight text-ink">
+        Browse by Semester
+      </h2>
+    </div>
+    <p class="text-[14px] text-body">
+      PESCE Mandya · Computer Science &amp; Engineering (Sem 1 – Sem 8)
+    </p>
+  </div>
+
+  <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+    {SYLLABUS.map((sem) => {
+      const pdfCount = semesterCounts[sem.id] ?? 0;
+      const subjectCount = sem.subjects.length;
+
+      return (
+        <a
+          href={`/sem/${sem.id}`}
+          class="group flex flex-col justify-between rounded-[12px] border border-hairline bg-surface p-6 transition-all hover:border-ink elevation-whisper"
+        >
+          <div>
+            <div class="flex items-center justify-between gap-2">
+              <span class="rounded-[6px] border border-hairline bg-surface-soft px-2 py-0.5 font-mono text-[11px] font-medium text-ink">
+                {sem.shortLabel}
+              </span>
+              <span class="font-mono text-[11px] text-mute">
+                {sem.cycleHint}
+              </span>
+            </div>
+
+            <h3 class="mt-5 text-[20px] font-semibold tracking-[-0.02em] text-ink group-hover:text-link transition-colors">
+              {sem.label}
+            </h3>
+          </div>
+
+          <div class="mt-6 flex items-center justify-between border-t border-hairline pt-3.5 font-mono text-[12px]">
+            <span class="text-mute">
+              {subjectCount > 0
+                ? `${subjectCount} ${subjectCount === 1 ? 'subject' : 'subjects'}`
+                : 'Syllabus pending'}
+            </span>
+            <span class="inline-flex items-center gap-1 text-ink">
+              <span class="tabular-nums">{pdfCount}</span>
+              <span class="text-mute">{pdfCount === 1 ? 'PDF' : 'PDFs'}</span>
+              <span class="ml-0.5 transition-transform group-hover:translate-x-0.5" aria-hidden="true">
+                →
+              </span>
+            </span>
+          </div>
+        </a>
+      );
+    })}
+  </div>
+</section>

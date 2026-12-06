@@ -1,0 +1,103 @@
+---
+interface Props {
+  noteId: string;
+  likesCount: number;
+  liked?: boolean;
+}
+
+const { noteId, likesCount, liked = false } = Astro.props;
+---
+
+<button
+  type="button"
+  class:list={[
+    'fyn-like-btn inline-flex items-center gap-1.5 rounded-[6px] border px-2.5 py-1.5 text-[12px] font-medium transition-colors cursor-pointer select-none',
+    liked
+      ? 'border-link bg-link-soft/50 text-link-deep'
+      : 'border-hairline bg-surface text-body hover:border-hairline-strong hover:text-ink',
+  ]}
+  data-note-id={noteId}
+  data-liked={liked ? 'true' : 'false'}
+  data-count={String(likesCount)}
+  aria-pressed={liked ? 'true' : 'false'}
+  aria-label={liked ? `Unlike note (${likesCount} likes)` : `Like note (${likesCount} likes)`}
+>
+  <svg
+    class="fyn-like-icon h-3.5 w-3.5 shrink-0"
+    viewBox="0 0 24 24"
+    fill={liked ? 'currentColor' : 'none'}
+    stroke="currentColor"
+    stroke-width="2"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    aria-hidden="true"
+  >
+    <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
+  </svg>
+  <span class="fyn-like-count font-mono tabular-nums">{likesCount}</span>
+</button>
+
+<script>
+  function applyLikeVisual(btn: HTMLButtonElement, liked: boolean, count: number) {
+    btn.dataset.liked = liked ? 'true' : 'false';
+    btn.dataset.count = String(count);
+    btn.setAttribute('aria-pressed', liked ? 'true' : 'false');
+    btn.setAttribute(
+      'aria-label',
+      liked ? `Unlike note (${count} likes)` : `Like note (${count} likes)`
+    );
+
+    btn.classList.toggle('border-link', liked);
+    btn.classList.toggle('bg-link-soft/50', liked);
+    btn.classList.toggle('text-link-deep', liked);
+
+    btn.classList.toggle('border-hairline', !liked);
+    btn.classList.toggle('bg-surface', !liked);
+    btn.classList.toggle('text-body', !liked);
+
+    const icon = btn.querySelector('.fyn-like-icon');
+    if (icon) {
+      icon.setAttribute('fill', liked ? 'currentColor' : 'none');
+    }
+
+    const countEl = btn.querySelector('.fyn-like-count');
+    if (countEl) {
+      countEl.textContent = String(count);
+    }
+  }
+
+  document.addEventListener('click', async (event) => {
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+
+    const btn = target.closest('.fyn-like-btn');
+    if (!(btn instanceof HTMLButtonElement)) return;
+    if (btn.dataset.pending === 'true') return;
+
+    const noteId = btn.dataset.noteId;
+    if (!noteId) return;
+
+    const prevLiked = btn.dataset.liked === 'true';
+    const prevCount = Number(btn.dataset.count ?? '0') || 0;
+    const nextLiked = !prevLiked;
+    const nextCount = Math.max(0, prevCount + (nextLiked ? 1 : -1));
+
+    btn.dataset.pending = 'true';
+    applyLikeVisual(btn, nextLiked, nextCount);
+
+    try {
+      const response = await fetch(`/api/notes/${encodeURIComponent(noteId)}/like`, {
+        method: 'POST',
+      });
+      if (!response.ok) {
+        throw new Error('Request failed');
+      }
+      const data = await response.json();
+      applyLikeVisual(btn, Boolean(data.liked), Number(data.likesCount ?? nextCount));
+    } catch {
+      applyLikeVisual(btn, prevLiked, prevCount);
+    } finally {
+      delete btn.dataset.pending;
+    }
+  });
+</script>

@@ -1,0 +1,702 @@
+---
+import { SYLLABUS } from '../data/syllabus';
+import Layout from '../layouts/Layout.astro';
+import { isAdminAuthenticated, isAdminConfigured } from '../lib/adminAuth';
+import { getUploadMode, listNotesForAdmin } from '../lib/db';
+import { formatFileSize } from '../lib/storage';
+
+const adminConfigured = isAdminConfigured();
+const isAdmin = isAdminAuthenticated(Astro.cookies);
+const uploadMode = await getUploadMode();
+
+const allNotes = isAdmin ? await listNotesForAdmin() : [];
+const pendingNotes = allNotes.filter((n) => n.status === 'pending');
+const approvedNotes = allNotes.filter((n) => n.status === 'approved');
+const totalLikes = approvedNotes.reduce((sum, n) => sum + n.likes_count, 0);
+
+const syllabusPayload = SYLLABUS.map((sem) => ({
+  id: sem.id,
+  label: sem.label,
+  subjects: sem.subjects,
+}));
+---
+
+<Layout title="Admin Console — FYN | PESCE Mandya CSE">
+  {!isAdmin ? (
+    <section class="mx-auto max-w-md px-4 py-16 sm:px-6 sm:py-24">
+      <div class="rounded-[16px] border border-hairline bg-surface p-6 sm:p-8 elevation-whisper">
+        <p class="font-mono text-[11px] uppercase tracking-wider text-mute">
+          PESCE MANDYA · CSE ADMIN
+        </p>
+        <h1 class="mt-2 text-[24px] font-semibold tracking-[-0.03em] text-ink">
+          Admin Sign In
+        </h1>
+        <p class="mt-1.5 text-[14px] text-body">
+          Review pending student PDFs, lock public uploads, or edit and delete notes across all semesters.
+        </p>
+
+        {!adminConfigured ? (
+          <div class="mt-5 rounded-[6px] border border-warning bg-warning-soft/60 p-4 text-[13px] text-warning-deep">
+            <p class="font-medium">Admin password is not configured.</p>
+            <p class="mt-1">
+              Set <code class="font-mono text-[12px]">ADMIN_PASSWORD</code> in your{' '}
+              <code class="font-mono text-[12px]">.env</code> file and restart the server.
+            </p>
+          </div>
+        ) : (
+          <form id="admin-login-form" class="mt-6 space-y-4">
+            <div>
+              <label for="admin-password" class="block text-[13px] font-medium text-ink">
+                Admin Password
+              </label>
+              <input
+                id="admin-password"
+                name="password"
+                type="password"
+                required
+                autocomplete="current-password"
+                placeholder="Enter admin password"
+                class="mt-1.5 h-10 w-full rounded-[6px] border border-hairline bg-surface px-3 text-[14px] text-ink placeholder:text-faint focus:border-ink focus:outline-none"
+              />
+            </div>
+
+            <div
+              id="admin-login-error"
+              class="hidden rounded-[6px] border border-error bg-error/5 px-3 py-2 text-[13px] text-error"
+              role="alert"
+            ></div>
+
+            <button
+              type="submit"
+              id="admin-login-btn"
+              class="inline-flex h-10 w-full items-center justify-center rounded-full bg-ink px-5 text-[14px] font-medium text-surface transition-opacity hover:opacity-85 cursor-pointer"
+            >
+              Sign In to Admin Console
+            </button>
+          </form>
+        )}
+      </div>
+    </section>
+  ) : (
+    <>
+      <section class="border-b border-hairline bg-surface">
+        <div class="mx-auto max-w-[1200px] px-4 py-8 sm:px-6 sm:py-10">
+          <div class="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+            <div>
+              <p class="font-mono text-[11px] uppercase tracking-wider text-link-deep">
+                ADMINISTRATION CONSOLE
+              </p>
+              <h1 class="mt-1.5 text-[30px] sm:text-[36px] font-semibold tracking-[-0.04em] text-ink">
+                Manage FYN Repository
+              </h1>
+              <p class="mt-1 text-[14px] text-body">
+                Control who can upload PDFs, review pending submissions, and organize or remove notes.
+              </p>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                data-open-contribute
+                class="inline-flex h-9 items-center gap-1.5 rounded-full bg-ink px-4 text-[13px] font-medium text-surface hover:opacity-85 cursor-pointer"
+              >
+                + Direct Admin Upload
+              </button>
+              <button
+                type="button"
+                id="admin-logout-btn"
+                class="inline-flex h-9 items-center rounded-[6px] border border-hairline bg-surface px-3.5 text-[13px] font-medium text-ink hover:border-hairline-strong cursor-pointer"
+              >
+                Sign Out
+              </button>
+            </div>
+          </div>
+
+          <div class="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div class="rounded-[12px] border border-hairline bg-canvas p-4">
+              <p class="font-mono text-[11px] uppercase tracking-wider text-mute">
+                PENDING REVIEW
+              </p>
+              <p class="mt-1 font-mono text-[24px] font-semibold text-ink tabular-nums">
+                {pendingNotes.length}
+              </p>
+            </div>
+            <div class="rounded-[12px] border border-hairline bg-canvas p-4">
+              <p class="font-mono text-[11px] uppercase tracking-wider text-mute">
+                PUBLISHED PDFS
+              </p>
+              <p class="mt-1 font-mono text-[24px] font-semibold text-ink tabular-nums">
+                {approvedNotes.length}
+              </p>
+            </div>
+            <div class="rounded-[12px] border border-hairline bg-canvas p-4">
+              <p class="font-mono text-[11px] uppercase tracking-wider text-mute">
+                TOTAL LIKES
+              </p>
+              <p class="mt-1 font-mono text-[24px] font-semibold text-ink tabular-nums">
+                {totalLikes}
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="mx-auto max-w-[1200px] space-y-10 px-4 py-8 sm:px-6 sm:py-10">
+        <!-- Upload Policy Toggle -->
+        <div class="rounded-[12px] border border-hairline bg-surface p-6">
+          <div class="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+            <div>
+              <p class="font-mono text-[11px] uppercase tracking-wider text-mute">
+                UPLOAD ACCESS POLICY
+              </p>
+              <h2 class="mt-1 text-[18px] font-semibold tracking-[-0.02em] text-ink">
+                Control Public PDF Uploads
+              </h2>
+              <p class="mt-1 text-[13px] text-body">
+                Choose whether students can submit PDFs for approval or if only admins can upload.
+              </p>
+            </div>
+            <span id="policy-status" class="font-mono text-[12px] text-link-deep"></span>
+          </div>
+
+          <div class="mt-4 grid grid-cols-1 gap-3 md:grid-cols-3">
+            <button
+              type="button"
+              data-upload-mode="open"
+              class:list={[
+                'fyn-mode-btn rounded-[12px] border p-4 text-left transition-colors cursor-pointer',
+                uploadMode === 'open'
+                  ? 'border-ink bg-canvas'
+                  : 'border-hairline bg-surface hover:border-hairline-strong',
+              ]}
+            >
+              <div class="flex items-center justify-between">
+                <span class="text-[14px] font-semibold text-ink">
+                  Open Uploads (Default)
+                </span>
+                <span class="font-mono text-[11px] uppercase text-link-deep">
+                  {uploadMode === 'open' ? 'ACTIVE' : 'SELECT'}
+                </span>
+              </div>
+              <p class="mt-1 text-[13px] text-body">
+                Anyone can upload PDFs immediately; you can remove or edit any file anytime.
+              </p>
+            </button>
+
+            <button
+              type="button"
+              data-upload-mode="moderated"
+              class:list={[
+                'fyn-mode-btn rounded-[12px] border p-4 text-left transition-colors cursor-pointer',
+                uploadMode === 'moderated'
+                  ? 'border-ink bg-canvas'
+                  : 'border-hairline bg-surface hover:border-hairline-strong',
+              ]}
+            >
+              <div class="flex items-center justify-between">
+                <span class="text-[14px] font-semibold text-ink">
+                  Moderation Queue
+                </span>
+                <span class="font-mono text-[11px] uppercase text-link-deep">
+                  {uploadMode === 'moderated' ? 'ACTIVE' : 'SELECT'}
+                </span>
+              </div>
+              <p class="mt-1 text-[13px] text-body">
+                Student uploads stay hidden until you approve them here.
+              </p>
+            </button>
+
+            <button
+              type="button"
+              data-upload-mode="admin_only"
+              class:list={[
+                'fyn-mode-btn rounded-[12px] border p-4 text-left transition-colors cursor-pointer',
+                uploadMode === 'admin_only'
+                  ? 'border-ink bg-canvas'
+                  : 'border-hairline bg-surface hover:border-hairline-strong',
+              ]}
+            >
+              <div class="flex items-center justify-between">
+                <span class="text-[14px] font-semibold text-ink">
+                  Admin-Only Lock
+                </span>
+                <span class="font-mono text-[11px] uppercase text-link-deep">
+                  {uploadMode === 'admin_only' ? 'ACTIVE' : 'SELECT'}
+                </span>
+              </div>
+              <p class="mt-1 text-[13px] text-body">
+                Hides the public upload button and blocks non-admin uploads.
+              </p>
+            </button>
+          </div>
+        </div>
+
+        <!-- Pending Review Queue -->
+        <div>
+          <div class="mb-4 flex items-center justify-between gap-4">
+            <div>
+              <p class="font-mono text-[11px] uppercase tracking-wider text-mute">
+                PENDING MODERATION ({pendingNotes.length})
+              </p>
+              <h2 class="mt-1 text-[20px] font-semibold tracking-[-0.02em] text-ink">
+                Submissions Waiting for Approval
+              </h2>
+            </div>
+          </div>
+
+          {pendingNotes.length === 0 ? (
+            <div class="rounded-[12px] border border-hairline bg-surface p-6 text-[14px] text-mute">
+              No pending PDFs right now. Any student uploads submitted in Moderation Queue mode will appear here first.
+            </div>
+          ) : (
+            <div class="space-y-3">
+              {pendingNotes.map((note) => (
+                <div
+                  class="fyn-admin-row rounded-[12px] border border-warning/50 bg-surface p-5"
+                  data-note-id={note.id}
+                >
+                  <div class="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
+                    <div class="space-y-1.5 min-w-0">
+                      <div class="flex flex-wrap items-center gap-2 font-mono text-[11px] uppercase text-mute">
+                        <span class="rounded-[6px] bg-warning-soft px-2 py-0.5 text-warning-deep">
+                          PENDING
+                        </span>
+                        <span class="rounded-[6px] border border-hairline bg-surface-soft px-2 py-0.5 text-ink">
+                          SEM {String(note.semester).padStart(2, '0')}
+                        </span>
+                        <span class="rounded-[6px] border border-hairline px-2 py-0.5 text-body">
+                          {note.subject_code}
+                        </span>
+                        <span>{formatFileSize(note.file_size_bytes)}</span>
+                        <span>·</span>
+                        <span class="truncate">{note.file_name}</span>
+                      </div>
+                      <h3 class="text-[16px] font-semibold text-ink">{note.title}</h3>
+                      {note.description && (
+                        <p class="text-[13px] text-body">{note.description}</p>
+                      )}
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-2 shrink-0">
+                      <a
+                        href={`/api/files/${note.id}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="inline-flex h-8 items-center rounded-[6px] border border-hairline bg-surface px-3 text-[13px] font-medium text-ink hover:border-hairline-strong"
+                      >
+                        Preview PDF
+                      </a>
+                      <button
+                        type="button"
+                        data-admin-approve={note.id}
+                        class="inline-flex h-8 items-center rounded-[6px] bg-ink px-3 text-[13px] font-medium text-surface hover:opacity-85 cursor-pointer"
+                      >
+                        Approve
+                      </button>
+                      <button
+                        type="button"
+                        data-admin-delete={note.id}
+                        class="inline-flex h-8 items-center rounded-[6px] border border-error/40 bg-surface px-3 text-[13px] font-medium text-error hover:bg-error/5 cursor-pointer"
+                      >
+                        Reject &amp; Delete
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <!-- Published PDFs Manager -->
+        <div>
+          <div class="mb-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
+            <div>
+              <p class="font-mono text-[11px] uppercase tracking-wider text-mute">
+                PUBLISHED REPOSITORY ({approvedNotes.length})
+              </p>
+              <h2 class="mt-1 text-[20px] font-semibold tracking-[-0.02em] text-ink">
+                All Live PDFs
+              </h2>
+            </div>
+
+            <input
+              id="admin-filter-input"
+              type="search"
+              placeholder="Filter live PDFs by title, sem, or code..."
+              class="h-9 w-full sm:w-72 rounded-[6px] border border-hairline bg-surface px-3 text-[13px] text-ink placeholder:text-faint focus:border-ink focus:outline-none"
+            />
+          </div>
+
+          {approvedNotes.length === 0 ? (
+            <div class="rounded-[12px] border border-hairline bg-surface p-6 text-[14px] text-mute">
+              No published PDFs yet.
+            </div>
+          ) : (
+            <div id="admin-approved-list" class="space-y-3">
+              {approvedNotes.map((note) => (
+                <div
+                  class="fyn-admin-row fyn-approved-item rounded-[12px] border border-hairline bg-surface p-5"
+                  data-note-id={note.id}
+                  data-search-text={`${note.title} ${note.description} sem ${note.semester} ${note.subject_code} ${note.subject_name}`.toLowerCase()}
+                >
+                  <div class="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
+                    <div class="space-y-1 min-w-0">
+                      <div class="flex flex-wrap items-center gap-2 font-mono text-[11px] uppercase text-mute">
+                        <span class="rounded-[6px] border border-hairline bg-surface-soft px-2 py-0.5 text-ink">
+                          SEM {String(note.semester).padStart(2, '0')}
+                        </span>
+                        <span class="rounded-[6px] border border-hairline px-2 py-0.5 text-body">
+                          {note.subject_code}
+                        </span>
+                        <span>{formatFileSize(note.file_size_bytes)}</span>
+                        <span>·</span>
+                        <span>♥ {note.likes_count}</span>
+                      </div>
+                      <h3 class="text-[16px] font-semibold text-ink">{note.title}</h3>
+                      <p class="text-[12px] text-mute">{note.subject_name}</p>
+                      {note.description && (
+                        <p class="text-[13px] text-body">{note.description}</p>
+                      )}
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-2 shrink-0">
+                      <a
+                        href={`/api/files/${note.id}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="inline-flex h-8 items-center rounded-[6px] border border-hairline bg-surface px-2.5 text-[12px] font-medium text-ink hover:border-hairline-strong"
+                      >
+                        Open
+                      </a>
+                      <button
+                        type="button"
+                        data-toggle-edit={note.id}
+                        class="inline-flex h-8 items-center rounded-[6px] border border-hairline bg-surface px-2.5 text-[12px] font-medium text-ink hover:border-hairline-strong cursor-pointer"
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        data-admin-unpublish={note.id}
+                        class="inline-flex h-8 items-center rounded-[6px] border border-hairline bg-surface px-2.5 text-[12px] font-medium text-body hover:border-hairline-strong hover:text-ink cursor-pointer"
+                      >
+                        Unpublish
+                      </button>
+                      <button
+                        type="button"
+                        data-admin-delete={note.id}
+                        class="inline-flex h-8 items-center rounded-[6px] border border-error/40 bg-surface px-2.5 text-[12px] font-medium text-error hover:bg-error/5 cursor-pointer"
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  </div>
+
+                  <!-- Inline Edit Form -->
+                  <form
+                    class="fyn-edit-form hidden mt-4 grid grid-cols-1 gap-3 border-t border-hairline pt-4 sm:grid-cols-2"
+                    data-edit-form={note.id}
+                  >
+                    <div>
+                      <label class="block text-[12px] font-medium text-ink">Title</label>
+                      <input
+                        type="text"
+                        name="title"
+                        required
+                        minlength="2"
+                        maxlength="140"
+                        value={note.title}
+                        class="mt-1 h-9 w-full rounded-[6px] border border-hairline bg-surface px-2.5 text-[13px] text-ink focus:border-link focus:outline-none"
+                      />
+                    </div>
+                    <div class="grid grid-cols-2 gap-2">
+                      <div>
+                        <label class="block text-[12px] font-medium text-ink">Semester</label>
+                        <select
+                          name="semester"
+                          class="fyn-edit-sem mt-1 h-9 w-full rounded-[6px] border border-hairline bg-surface px-2 text-[13px] text-ink focus:border-link focus:outline-none"
+                          data-current-sem={String(note.semester)}
+                          data-current-subject={note.subject_code}
+                        >
+                          {SYLLABUS.map((sem) => (
+                            <option value={String(sem.id)} selected={sem.id === note.semester}>
+                              {sem.shortLabel}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label class="block text-[12px] font-medium text-ink">Subject</label>
+                        <select
+                          name="subjectCode"
+                          class="fyn-edit-subj mt-1 h-9 w-full rounded-[6px] border border-hairline bg-surface px-2 text-[13px] text-ink focus:border-link focus:outline-none"
+                        >
+                          <option value={note.subject_code}>{note.subject_code}</option>
+                        </select>
+                      </div>
+                    </div>
+                    <div class="sm:col-span-2">
+                      <label class="block text-[12px] font-medium text-ink">Description</label>
+                      <input
+                        type="text"
+                        name="description"
+                        maxlength="500"
+                        value={note.description}
+                        class="mt-1 h-9 w-full rounded-[6px] border border-hairline bg-surface px-2.5 text-[13px] text-ink focus:border-link focus:outline-none"
+                      />
+                    </div>
+                    <div class="sm:col-span-2 flex justify-end gap-2">
+                      <button
+                        type="button"
+                        data-toggle-edit={note.id}
+                        class="inline-flex h-8 items-center rounded-[6px] border border-hairline px-3 text-[12px] font-medium text-body cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="submit"
+                        class="inline-flex h-8 items-center rounded-[6px] bg-ink px-3.5 text-[12px] font-medium text-surface cursor-pointer"
+                      >
+                        Save Changes
+                      </button>
+                    </div>
+                  </form>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </section>
+
+      <script
+        type="application/json"
+        id="fyn-admin-syllabus-data"
+        set:html={JSON.stringify(syllabusPayload)}
+      />
+    </>
+  )}
+</Layout>
+
+<script>
+  // Login form
+  const loginForm = document.getElementById('admin-login-form');
+  const loginError = document.getElementById('admin-login-error');
+  const loginBtn = document.getElementById('admin-login-btn');
+
+  if (loginForm instanceof HTMLFormElement) {
+    loginForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      if (!(loginBtn instanceof HTMLButtonElement)) return;
+      const pwInput = document.getElementById('admin-password');
+      const password = pwInput instanceof HTMLInputElement ? pwInput.value : '';
+
+      loginBtn.disabled = true;
+      loginBtn.textContent = 'Signing in...';
+      loginError?.classList.add('hidden');
+
+      try {
+        const res = await fetch('/api/admin/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ password }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          if (loginError) {
+            loginError.textContent = data.error || 'Sign in failed.';
+            loginError.classList.remove('hidden');
+          }
+          return;
+        }
+        window.location.reload();
+      } catch {
+        if (loginError) {
+          loginError.textContent = 'Network error. Please try again.';
+          loginError.classList.remove('hidden');
+        }
+      } finally {
+        loginBtn.disabled = false;
+        loginBtn.textContent = 'Sign In to Admin Console';
+      }
+    });
+  }
+
+  // Logout
+  document.getElementById('admin-logout-btn')?.addEventListener('click', async () => {
+    await fetch('/api/admin/logout', { method: 'POST' });
+    window.location.reload();
+  });
+
+  // Upload policy toggle
+  document.querySelectorAll('.fyn-mode-btn').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const mode = btn.getAttribute('data-upload-mode');
+      if (!mode) return;
+      const statusEl = document.getElementById('policy-status');
+      if (statusEl) statusEl.textContent = 'Saving...';
+
+      const res = await fetch('/api/admin/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ uploadMode: mode }),
+      });
+      if (res.ok) {
+        window.location.reload();
+      } else if (statusEl) {
+        statusEl.textContent = 'Failed to update policy';
+      }
+    });
+  });
+
+  // Syllabus dropdown sync for inline edit forms
+  const syllabusRaw = document.getElementById('fyn-admin-syllabus-data')?.textContent;
+  const adminSyllabus: Array<{
+    id: number;
+    subjects: Array<{ code: string; name: string }>;
+  }> = syllabusRaw ? JSON.parse(syllabusRaw) : [];
+
+  function syncEditSubjects(
+    semSelect: HTMLSelectElement,
+    subjSelect: HTMLSelectElement,
+    preferredCode?: string
+  ) {
+    const semId = Number(semSelect.value) || 1;
+    const subjects = adminSyllabus.find((s) => s.id === semId)?.subjects ?? [];
+    subjSelect.replaceChildren();
+
+    for (const subj of subjects) {
+      const opt = document.createElement('option');
+      opt.value = subj.code;
+      opt.textContent = `${subj.code} — ${subj.name}`;
+      subjSelect.appendChild(opt);
+    }
+
+    const genOpt = document.createElement('option');
+    genOpt.value = 'GENERAL';
+    genOpt.textContent = 'GENERAL';
+    subjSelect.appendChild(genOpt);
+
+    if (preferredCode) {
+      const match = Array.from(subjSelect.options).find(
+        (o) => o.value.toUpperCase() === preferredCode.toUpperCase()
+      );
+      if (match) subjSelect.value = match.value;
+    }
+  }
+
+  document.querySelectorAll('.fyn-edit-form').forEach((editForm) => {
+    const semSelect = editForm.querySelector('.fyn-edit-sem');
+    const subjSelect = editForm.querySelector('.fyn-edit-subj');
+    if (
+      semSelect instanceof HTMLSelectElement &&
+      subjSelect instanceof HTMLSelectElement
+    ) {
+      syncEditSubjects(
+        semSelect,
+        subjSelect,
+        semSelect.dataset.currentSubject
+      );
+      semSelect.addEventListener('change', () => {
+        syncEditSubjects(semSelect, subjSelect);
+      });
+    }
+
+    editForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      if (!(editForm instanceof HTMLFormElement)) return;
+      const id = editForm.dataset.editForm;
+      if (!id) return;
+
+      const formData = new FormData(editForm);
+      const res = await fetch(`/api/admin/notes/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: formData.get('title'),
+          description: formData.get('description'),
+          semester: Number(formData.get('semester')),
+          subjectCode: formData.get('subjectCode'),
+        }),
+      });
+      if (res.ok) {
+        window.location.reload();
+      } else {
+        const err = await res.json().catch(() => ({}));
+        alert(err.error || 'Failed to update note.');
+      }
+    });
+  });
+
+  // Approve, Unpublish, Delete, Toggle Edit
+  document.addEventListener('click', async (event) => {
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+
+    const editToggle = target.closest('[data-toggle-edit]');
+    if (editToggle) {
+      const id = editToggle.getAttribute('data-toggle-edit');
+      const form = document.querySelector(`[data-edit-form="${CSS.escape(id || '')}"]`);
+      form?.classList.toggle('hidden');
+      return;
+    }
+
+    const approveBtn = target.closest('[data-admin-approve]');
+    if (approveBtn instanceof HTMLButtonElement) {
+      const id = approveBtn.getAttribute('data-admin-approve');
+      if (!id) return;
+      approveBtn.disabled = true;
+      const res = await fetch(`/api/admin/notes/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: 'approved' }),
+      });
+      if (res.ok) window.location.reload();
+      else approveBtn.disabled = false;
+      return;
+    }
+
+    const unpublishBtn = target.closest('[data-admin-unpublish]');
+    if (unpublishBtn instanceof HTMLButtonElement) {
+      const id = unpublishBtn.getAttribute('data-admin-unpublish');
+      if (!id) return;
+      unpublishBtn.disabled = true;
+      const res = await fetch(`/api/admin/notes/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: 'pending' }),
+      });
+      if (res.ok) window.location.reload();
+      else unpublishBtn.disabled = false;
+      return;
+    }
+
+    const deleteBtn = target.closest('[data-admin-delete]');
+    if (deleteBtn instanceof HTMLButtonElement) {
+      const id = deleteBtn.getAttribute('data-admin-delete');
+      if (!id) return;
+      if (!window.confirm('Delete this PDF permanently? This cannot be undone.')) {
+        return;
+      }
+      deleteBtn.disabled = true;
+      const res = await fetch(`/api/admin/notes/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+      });
+      if (res.ok) window.location.reload();
+      else deleteBtn.disabled = false;
+    }
+  });
+
+  // Live filter for live PDFs
+  const filterInput = document.getElementById('admin-filter-input');
+  if (filterInput instanceof HTMLInputElement) {
+    filterInput.addEventListener('input', () => {
+      const q = filterInput.value.trim().toLowerCase();
+      document.querySelectorAll('.fyn-approved-item').forEach((row) => {
+        if (!(row instanceof HTMLElement)) return;
+        const text = row.dataset.searchText || '';
+        row.classList.toggle('hidden', q.length > 0 && !text.includes(q));
+      });
+    });
+  }
+</script>

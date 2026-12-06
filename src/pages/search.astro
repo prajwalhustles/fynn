@@ -1,0 +1,143 @@
+---
+import PdfCard from '../components/PdfCard.astro';
+import { SYLLABUS } from '../data/syllabus';
+import Layout from '../layouts/Layout.astro';
+import { isAdminAuthenticated } from '../lib/adminAuth';
+import { readClientToken } from '../lib/clientToken';
+import { getUploadMode, searchNotes } from '../lib/db';
+
+const query = (Astro.url.searchParams.get('q') ?? '').trim();
+const semParam = Astro.url.searchParams.get('semester');
+const parsedSem =
+  semParam && semParam !== 'all' ? Number(semParam) : null;
+const semesterFilter =
+  parsedSem !== null && Number.isInteger(parsedSem) && parsedSem >= 1 && parsedSem <= 8
+    ? parsedSem
+    : null;
+
+const isAdmin = isAdminAuthenticated(Astro.cookies);
+const uploadMode = await getUploadMode();
+const canContribute = isAdmin || uploadMode !== 'admin_only';
+const clientToken = readClientToken(Astro.cookies);
+const notes = await searchNotes(query, semesterFilter, clientToken, 60);
+---
+
+<Layout
+  title={query ? `Search: ${query} — FYN` : 'Search Notes — FYN | PESCE Mandya CSE'}
+  showCompactSearch={false}
+  searchQuery={query}
+>
+  <section class="border-b border-hairline bg-surface">
+    <div class="mx-auto max-w-[1200px] px-4 py-10 sm:px-6 sm:py-12">
+      <p class="font-mono text-[12px] font-medium uppercase tracking-wider text-mute">
+        SEARCH REPOSITORY
+      </p>
+      <h1 class="mt-1.5 text-[30px] sm:text-[36px] font-semibold tracking-[-0.04em] text-ink">
+        Search Notes &amp; PDFs
+      </h1>
+
+      <form action="/search" method="get" role="search" class="mt-6 flex flex-col gap-3 sm:flex-row">
+        <div class="relative flex-1">
+          <svg
+            class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-mute"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            aria-hidden="true"
+          >
+            <circle cx="11" cy="11" r="8" />
+            <path d="m21 21-4.3-4.3" />
+          </svg>
+          <input
+            type="search"
+            name="q"
+            value={query}
+            placeholder="Search by PDF title, description, subject code, or semester..."
+            class="h-11 w-full rounded-[6px] border border-hairline bg-surface pl-10 pr-4 text-[14px] text-ink placeholder:text-faint focus:border-ink focus:outline-none"
+          />
+        </div>
+        {semesterFilter !== null && (
+          <input type="hidden" name="semester" value={String(semesterFilter)} />
+        )}
+        <button
+          type="submit"
+          class="inline-flex h-11 items-center justify-center rounded-[6px] bg-ink px-5 text-[14px] font-medium text-surface hover:opacity-85 cursor-pointer"
+        >
+          Search
+        </button>
+      </form>
+
+      <div class="mt-4 flex flex-wrap items-center gap-2" aria-label="Filter by semester">
+        <a
+          href={`/search${query ? `?q=${encodeURIComponent(query)}` : ''}`}
+          class:list={[
+            'rounded-[64px] border px-3.5 py-1 font-mono text-[12px] transition-colors',
+            semesterFilter === null
+              ? 'border-ink bg-ink text-surface'
+              : 'border-hairline bg-surface text-body hover:border-hairline-strong hover:text-ink',
+          ]}
+        >
+          All Semesters
+        </a>
+        {SYLLABUS.map((sem) => {
+          const active = semesterFilter === sem.id;
+          const href = `/search?semester=${sem.id}${query ? `&q=${encodeURIComponent(query)}` : ''}`;
+          return (
+            <a
+              href={href}
+              class:list={[
+                'rounded-[64px] border px-3.5 py-1 font-mono text-[12px] transition-colors',
+                active
+                  ? 'border-ink bg-ink text-surface'
+                  : 'border-hairline bg-surface text-body hover:border-hairline-strong hover:text-ink',
+              ]}
+            >
+              {sem.shortLabel}
+            </a>
+          );
+        })}
+      </div>
+    </div>
+  </section>
+
+  <section class="mx-auto max-w-[1200px] px-4 py-10 sm:px-6 sm:py-12">
+    <div class="mb-5 flex items-center justify-between gap-4">
+      <p class="font-mono text-[12px] text-mute">
+        {query
+          ? `${notes.length} ${notes.length === 1 ? 'result' : 'results'} for "${query}"`
+          : `Showing ${notes.length} recent ${notes.length === 1 ? 'PDF' : 'PDFs'}`}
+        {semesterFilter !== null ? ` in SEM 0${semesterFilter}` : ''}
+      </p>
+    </div>
+
+    {notes.length > 0 ? (
+      <div class="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+        {notes.map((note) => (
+          <PdfCard note={note} />
+        ))}
+      </div>
+    ) : (
+      <div class="rounded-[12px] border border-hairline bg-surface p-8 text-center">
+        <p class="text-[16px] font-medium text-ink">
+          No matching PDFs found
+        </p>
+        <p class="mt-1 text-[14px] text-body">
+          {canContribute
+            ? 'Try a broader keyword, switch semester filters, or contribute the missing notes yourself.'
+            : 'Try a broader keyword or switch semester filters.'}
+        </p>
+        {canContribute && (
+          <button
+            type="button"
+            data-open-contribute
+            data-default-semester={semesterFilter ? String(semesterFilter) : '1'}
+            class="mt-4 inline-flex h-9 items-center rounded-full bg-ink px-4 text-[13px] font-medium text-surface hover:opacity-85 cursor-pointer"
+          >
+            Contribute PDF
+          </button>
+        )}
+      </div>
+    )}
+  </section>
+</Layout>

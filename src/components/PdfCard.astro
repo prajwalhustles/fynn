@@ -1,0 +1,144 @@
+---
+import { isAdminAuthenticated } from '../lib/adminAuth';
+import type { NoteRecord } from '../lib/db';
+import { formatFileSize } from '../lib/storage';
+import LikeButton from './LikeButton.astro';
+
+interface Props {
+  note: NoteRecord;
+}
+
+const { note } = Astro.props;
+const isAdmin = isAdminAuthenticated(Astro.cookies);
+const semBadge = `SEM ${String(note.semester).padStart(2, '0')}`;
+const formattedDate = new Date(note.created_at.replace(' ', 'T') + 'Z').toLocaleDateString(
+  'en-IN',
+  {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  }
+);
+---
+
+<article
+  class="fyn-pdf-card flex flex-col justify-between gap-4 rounded-[12px] border border-hairline bg-surface p-5 transition-colors hover:border-hairline-strong elevation-whisper"
+  data-note-card={note.id}
+>
+  <div class="space-y-2.5">
+    <div class="flex flex-wrap items-center gap-2 font-mono text-[11px] uppercase tracking-wide text-mute">
+      <a
+        href={`/sem/${note.semester}`}
+        class="rounded-[6px] border border-hairline bg-surface-soft px-2 py-0.5 text-ink hover:border-hairline-strong"
+      >
+        {semBadge}
+      </a>
+      <span class="rounded-[6px] border border-hairline px-2 py-0.5 text-body">
+        {note.subject_code}
+      </span>
+      <span>·</span>
+      <span>{formatFileSize(note.file_size_bytes)}</span>
+      <span>·</span>
+      <time datetime={note.created_at}>{formattedDate}</time>
+    </div>
+
+    <div>
+      <h3 class="text-[16px] font-semibold tracking-[-0.015em] text-ink leading-snug">
+        <a
+          href={`/api/files/${note.id}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          class="hover:text-link transition-colors"
+        >
+          {note.title}
+        </a>
+      </h3>
+      <p class="mt-0.5 text-[12px] font-medium text-mute">
+        {note.subject_name}
+      </p>
+    </div>
+
+    {note.description && (
+      <p class="text-[14px] leading-relaxed text-body line-clamp-3">
+        {note.description}
+      </p>
+    )}
+  </div>
+
+  <div class="flex flex-wrap items-center justify-between gap-2 border-t border-hairline pt-3.5">
+    <div class="flex items-center gap-2">
+      <a
+        href={`/api/files/${note.id}`}
+        target="_blank"
+        rel="noopener noreferrer"
+        class="inline-flex h-8 items-center gap-1.5 rounded-[6px] bg-ink px-3 text-[13px] font-medium text-surface transition-opacity hover:opacity-85"
+      >
+        <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+          <polyline points="14 2 14 8 20 8" />
+        </svg>
+        Open PDF
+      </a>
+      <a
+        href={`/api/files/${note.id}?download=1`}
+        class="inline-flex h-8 items-center gap-1.5 rounded-[6px] border border-hairline bg-surface px-2.5 text-[13px] font-medium text-ink transition-colors hover:border-hairline-strong hover:bg-surface-soft"
+      >
+        Download
+      </a>
+    </div>
+
+    <div class="flex items-center gap-1.5">
+      {isAdmin && (
+        <button
+          type="button"
+          data-card-remove={note.id}
+          data-note-title={note.title}
+          class="inline-flex h-8 items-center rounded-[6px] border border-error/40 bg-surface px-2.5 text-[12px] font-medium text-error transition-colors hover:bg-error/5 cursor-pointer"
+        >
+          Remove
+        </button>
+      )}
+      <LikeButton
+        noteId={note.id}
+        likesCount={note.likes_count}
+        liked={note.liked_by_me}
+      />
+    </div>
+  </div>
+</article>
+
+{isAdmin && (
+  <script>
+    if (!document.documentElement.dataset.fynAdminRemoveBound) {
+      document.documentElement.dataset.fynAdminRemoveBound = 'true';
+      document.addEventListener('click', async (event) => {
+        const target = event.target;
+        if (!(target instanceof Element)) return;
+        const btn = target.closest('[data-card-remove]');
+        if (!(btn instanceof HTMLButtonElement)) return;
+
+        const id = btn.getAttribute('data-card-remove');
+        const title = btn.getAttribute('data-note-title') || 'this PDF';
+        if (!id) return;
+        if (!window.confirm(`Remove "${title}" permanently?`)) return;
+
+        btn.disabled = true;
+        btn.textContent = '...';
+        try {
+          const res = await fetch(`/api/admin/notes/${encodeURIComponent(id)}`, {
+            method: 'DELETE',
+          });
+          if (res.ok) {
+            btn.closest('[data-note-card]')?.remove();
+          } else {
+            btn.disabled = false;
+            btn.textContent = 'Remove';
+          }
+        } catch {
+          btn.disabled = false;
+          btn.textContent = 'Remove';
+        }
+      });
+    }
+  </script>
+)}

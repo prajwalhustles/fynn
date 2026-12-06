@@ -1,0 +1,111 @@
+---
+import type { UploadMode } from '../lib/db';
+
+interface Props {
+  showCompactSearch?: boolean;
+  searchQuery?: string;
+  defaultSemester?: number;
+  defaultSubjectCode?: string;
+  canContribute?: boolean;
+  isAdmin?: boolean;
+  uploadMode?: UploadMode;
+}
+
+const {
+  showCompactSearch = false,
+  searchQuery = '',
+  defaultSemester,
+  defaultSubjectCode,
+  canContribute = true,
+  isAdmin = false,
+} = Astro.props;
+---
+
+<header class="sticky top-0 z-30 border-b border-hairline bg-canvas/90 backdrop-blur-md">
+  <div class="mx-auto flex max-w-[1200px] items-center justify-between gap-3 px-4 py-3 sm:px-6">
+    <a href="/" class="flex items-center gap-2.5 shrink-0 group">
+      <span class="inline-flex h-7 w-7 items-center justify-center rounded-[6px] bg-ink font-mono text-[12px] font-semibold text-surface">
+        F
+      </span>
+      <div class="flex flex-col leading-none">
+        <span class="text-[15px] font-semibold tracking-[-0.02em] text-ink">
+          FYN
+        </span>
+        <span class="font-mono text-[10px] uppercase tracking-wider text-mute">
+          PESCE · CSE
+        </span>
+      </div>
+    </a>
+
+    {showCompactSearch && (
+      <form
+        action="/search"
+        method="get"
+        class="hidden sm:flex flex-1 max-w-md items-center"
+        role="search"
+      >
+        <div class="relative w-full">
+          <svg
+            class="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-mute"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            aria-hidden="true"
+          >
+            <circle cx="11" cy="11" r="8" />
+            <path d="m21 21-4.3-4.3" />
+          </svg>
+          <input
+            type="search"
+            name="q"
+            value={searchQuery}
+            placeholder="Search notes, subjects, modules..."
+            class="h-8 w-full rounded-[6px] border border-hairline bg-surface pl-8 pr-3 text-[13px] text-ink placeholder:text-faint focus:border-link focus:outline-none"
+          />
+        </div>
+      </form>
+    )}
+
+    <nav class="flex items-center gap-2 sm:gap-3" aria-label="Main navigation">
+      <a
+        href="/#semesters"
+        class="rounded-full px-3 py-1.5 text-[14px] text-body transition-colors hover:bg-surface-soft hover:text-ink"
+      >
+        Semesters
+      </a>
+      <a
+        href="/search"
+        class="rounded-full px-3 py-1.5 text-[14px] text-body transition-colors hover:bg-surface-soft hover:text-ink sm:hidden"
+      >
+        Search
+      </a>
+      <a
+        href="/admin"
+        class:list={[
+          'rounded-[6px] border px-2.5 py-1 font-mono text-[12px] transition-colors',
+          isAdmin
+            ? 'border-link bg-link-soft/50 text-link-deep'
+            : 'border-hairline bg-surface text-body hover:border-hairline-strong hover:text-ink',
+        ]}
+      >
+        {isAdmin ? 'Admin · Active' : 'Admin'}
+      </a>
+      {canContribute && (
+        <button
+          type="button"
+          data-open-contribute
+          data-default-semester={defaultSemester ? String(defaultSemester) : ''}
+          data-default-subject={defaultSubjectCode ?? ''}
+          class="inline-flex h-9 items-center gap-1.5 rounded-full bg-ink px-4 text-[14px] font-medium text-surface transition-opacity hover:opacity-85 cursor-pointer"
+        >
+          <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M12 5v14" />
+            <path d="M5 12h14" />
+          </svg>
+          Contribute PDF
+        </button>
+      )}
+    </nav>
+  </div>
+</header>

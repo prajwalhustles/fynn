@@ -1,0 +1,223 @@
+---
+interface Props {
+  totalNotes: number;
+  canContribute?: boolean;
+}
+
+const { totalNotes, canContribute = true } = Astro.props;
+---
+
+<section class="relative overflow-hidden border-b border-hairline bg-canvas hero-mesh-gradient">
+  <div class="mx-auto max-w-[1200px] px-4 py-16 sm:px-6 sm:py-24">
+    <div class="mx-auto max-w-2xl text-center">
+      <p class="font-mono text-[12px] font-medium uppercase tracking-wider text-body">
+        PESCE MANDYA · COMPUTER SCIENCE &amp; ENGINEERING
+      </p>
+
+      <h1 class="mt-4 text-[40px] sm:text-[48px] font-semibold tracking-[-0.05em] leading-[1.04] text-ink">
+        Find Your Notes.
+      </h1>
+
+      <p class="mt-4 text-[16px] leading-relaxed text-body">
+        Browse and share semester-wise lecture notes, handwritten modules, and reference PDFs across Semesters 1 to 8.
+      </p>
+
+      <div class="relative mt-8">
+        <form
+          id="hero-search-form"
+          action="/search"
+          method="get"
+          role="search"
+          class="relative flex items-center rounded-[12px] border border-hairline bg-surface p-1.5 elevation-floating focus-within:border-ink"
+        >
+          <svg
+            class="ml-3 h-4 w-4 shrink-0 text-mute"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            aria-hidden="true"
+          >
+            <circle cx="11" cy="11" r="8" />
+            <path d="m21 21-4.3-4.3" />
+          </svg>
+          <input
+            id="hero-search-input"
+            type="search"
+            name="q"
+            autocomplete="off"
+            placeholder="Search by topic, module, subject code, or PDF title..."
+            class="h-10 w-full bg-transparent px-3 text-[15px] text-ink placeholder:text-faint focus:outline-none"
+          />
+          <kbd class="mr-2 hidden sm:inline-flex items-center rounded-[6px] border border-hairline bg-surface-soft px-2 py-0.5 font-mono text-[11px] text-mute">
+            /
+          </kbd>
+          <button
+            type="submit"
+            class="inline-flex h-10 shrink-0 items-center rounded-[6px] bg-ink px-4 text-[14px] font-medium text-surface transition-opacity hover:opacity-85 cursor-pointer"
+          >
+            Search
+          </button>
+        </form>
+
+        <div
+          id="hero-search-dropdown"
+          class="hidden absolute left-0 right-0 top-full z-20 mt-2 overflow-hidden rounded-[12px] border border-hairline bg-surface text-left elevation-floating"
+          aria-live="polite"
+        >
+          <div id="hero-search-results" class="divide-y divide-hairline max-h-80 overflow-y-auto"></div>
+          <div id="hero-search-footer" class="border-t border-hairline bg-canvas px-4 py-2.5 text-[12px] text-mute flex items-center justify-between">
+            <span id="hero-search-status"></span>
+            <a id="hero-search-all-link" href="/search" class="font-medium text-link hover:underline">
+              View all results →
+            </a>
+          </div>
+        </div>
+      </div>
+
+      <div class="mt-6 flex flex-wrap items-center justify-center gap-3 text-[13px] text-mute">
+        <span class="font-mono text-[12px]">
+          <strong class="font-medium text-ink tabular-nums">{totalNotes}</strong> {totalNotes === 1 ? 'PDF shared' : 'PDFs shared'}
+        </span>
+        {canContribute ? (
+          <>
+            <span aria-hidden="true">·</span>
+            <button
+              type="button"
+              data-open-contribute
+              class="font-medium text-ink underline decoration-hairline-strong underline-offset-4 hover:text-link hover:decoration-link cursor-pointer"
+            >
+              Upload a PDF to help your batchmates
+            </button>
+          </>
+        ) : (
+          <>
+            <span aria-hidden="true">·</span>
+            <span class="font-mono text-[12px] text-mute">
+              Curated by CSE Admin
+            </span>
+          </>
+        )}
+      </div>
+    </div>
+  </div>
+</section>
+
+<script>
+  const input = document.getElementById('hero-search-input');
+  const dropdown = document.getElementById('hero-search-dropdown');
+  const resultsEl = document.getElementById('hero-search-results');
+  const statusEl = document.getElementById('hero-search-status');
+  const allLink = document.getElementById('hero-search-all-link');
+
+  let debounceTimer: number | undefined;
+  let activeController: AbortController | null = null;
+
+  document.addEventListener('keydown', (event) => {
+    if (
+      event.key === '/' &&
+      !(event.target instanceof HTMLInputElement) &&
+      !(event.target instanceof HTMLTextAreaElement) &&
+      !(event.target instanceof HTMLSelectElement)
+    ) {
+      if (input instanceof HTMLInputElement) {
+        event.preventDefault();
+        input.focus();
+      }
+    }
+    if (event.key === 'Escape' && dropdown) {
+      dropdown.classList.add('hidden');
+    }
+  });
+
+  document.addEventListener('click', (event) => {
+    if (!dropdown || !(event.target instanceof Node)) return;
+    const form = document.getElementById('hero-search-form');
+    if (!dropdown.contains(event.target) && (!form || !form.contains(event.target))) {
+      dropdown.classList.add('hidden');
+    }
+  });
+
+  function renderDropdownResults(query: string, notes: Array<{
+    id: string;
+    semester: number;
+    subject_code: string;
+    subject_name: string;
+    title: string;
+    likes_count: number;
+  }>) {
+    if (!dropdown || !resultsEl || !statusEl || !allLink) return;
+    resultsEl.replaceChildren();
+
+    if (notes.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'px-4 py-6 text-center text-[14px] text-mute';
+      empty.textContent = `No PDFs matched "${query}". Try another keyword or upload one.`;
+      resultsEl.appendChild(empty);
+      statusEl.textContent = '0 matches';
+    } else {
+      for (const note of notes.slice(0, 6)) {
+        const link = document.createElement('a');
+        link.href = `/api/files/${encodeURIComponent(note.id)}`;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.className = 'flex items-center justify-between gap-3 px-4 py-3 hover:bg-canvas transition-colors';
+
+        const left = document.createElement('div');
+        left.className = 'min-w-0';
+
+        const meta = document.createElement('div');
+        meta.className = 'flex items-center gap-2 font-mono text-[11px] uppercase text-mute';
+        meta.textContent = `SEM ${String(note.semester).padStart(2, '0')} · ${note.subject_code}`;
+
+        const title = document.createElement('p');
+        title.className = 'truncate text-[14px] font-medium text-ink mt-0.5';
+        title.textContent = note.title;
+
+        left.append(meta, title);
+
+        const right = document.createElement('span');
+        right.className = 'shrink-0 font-mono text-[12px] text-mute tabular-nums';
+        right.textContent = `♥ ${note.likes_count}`;
+
+        link.append(left, right);
+        resultsEl.appendChild(link);
+      }
+      statusEl.textContent = `${notes.length} ${notes.length === 1 ? 'match' : 'matches'} found`;
+    }
+
+    if (allLink instanceof HTMLAnchorElement) {
+      allLink.href = `/search?q=${encodeURIComponent(query)}`;
+    }
+    dropdown.classList.remove('hidden');
+  }
+
+  if (input instanceof HTMLInputElement) {
+    input.addEventListener('input', () => {
+      const query = input.value.trim();
+      window.clearTimeout(debounceTimer);
+
+      if (!query) {
+        dropdown?.classList.add('hidden');
+        return;
+      }
+
+      debounceTimer = window.setTimeout(async () => {
+        activeController?.abort();
+        activeController = new AbortController();
+
+        try {
+          const res = await fetch(
+            `/api/notes/search?q=${encodeURIComponent(query)}`,
+            { signal: activeController.signal }
+          );
+          if (!res.ok) return;
+          const data = await res.json();
+          renderDropdownResults(query, data.notes ?? []);
+        } catch {
+          // Ignore aborted requests
+        }
+      }, 220);
+    });
+  }
+</script>

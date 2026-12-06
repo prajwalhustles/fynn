@@ -1,11 +1,59 @@
 ---
-import Welcome from '../components/Welcome.astro';
+import PdfCard from '../components/PdfCard.astro';
+import SearchHero from '../components/SearchHero.astro';
+import SemesterGrid from '../components/SemesterGrid.astro';
 import Layout from '../layouts/Layout.astro';
+import { isAdminAuthenticated } from '../lib/adminAuth';
+import { readClientToken } from '../lib/clientToken';
+import {
+  getSemesterNoteCounts,
+  getTotalNotesCount,
+  getUploadMode,
+  listRecentNotes,
+} from '../lib/db';
 
-// Welcome to Astro! Wondering what to do next? Check out the Astro documentation at https://docs.astro.build
-// Don't want to use any of this? Delete everything in this file, the `assets`, `components`, and `layouts` directories, and start fresh.
+const isAdmin = isAdminAuthenticated(Astro.cookies);
+const uploadMode = await getUploadMode();
+const canContribute = isAdmin || uploadMode !== 'admin_only';
+const clientToken = readClientToken(Astro.cookies);
+const [semesterCounts, totalNotes, recentNotes] = await Promise.all([
+  getSemesterNoteCounts(),
+  getTotalNotesCount(),
+  listRecentNotes(6, clientToken),
+]);
 ---
 
-<Layout>
-	<Welcome />
+<Layout title="FYN — Find Your Notes | PESCE Mandya CSE">
+  <SearchHero totalNotes={totalNotes} canContribute={canContribute} />
+
+  <SemesterGrid semesterCounts={semesterCounts} />
+
+  {recentNotes.length > 0 && (
+    <section class="border-t border-hairline bg-canvas">
+      <div class="mx-auto max-w-[1200px] px-4 py-12 sm:px-6 sm:py-16">
+        <div class="mb-6 flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <p class="font-mono text-[12px] font-medium uppercase tracking-wider text-mute">
+              RECENT UPLOADS
+            </p>
+            <h2 class="mt-1 text-[24px] sm:text-[28px] font-semibold tracking-[-0.03em] text-ink">
+              Latest Shared PDFs
+            </h2>
+          </div>
+          <a
+            href="/search"
+            class="font-mono text-[12px] font-medium text-link hover:underline"
+          >
+            Browse all notes →
+          </a>
+        </div>
+
+        <div class="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+          {recentNotes.map((note) => (
+            <PdfCard note={note} />
+          ))}
+        </div>
+      </div>
+    </section>
+  )}
 </Layout>

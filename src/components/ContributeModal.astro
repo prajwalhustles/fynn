@@ -1,0 +1,340 @@
+---
+import { GENERAL_SUBJECT_CODE, GENERAL_SUBJECT_NAME, SYLLABUS } from '../data/syllabus';
+
+interface Props {
+  isAdmin?: boolean;
+  requiresReview?: boolean;
+}
+
+const { isAdmin = false, requiresReview = false } = Astro.props;
+
+const syllabusPayload = SYLLABUS.map((sem) => ({
+  id: sem.id,
+  label: sem.label,
+  shortLabel: sem.shortLabel,
+  subjects: sem.subjects,
+}));
+---
+
+<dialog
+  id="contribute-dialog"
+  class="m-auto w-[calc(100%-2rem)] max-w-lg rounded-[16px] border border-hairline bg-surface p-0 text-ink elevation-floating backdrop:bg-ink/35 backdrop:backdrop-blur-[2px]"
+  aria-labelledby="contribute-modal-title"
+>
+  <div class="flex items-center justify-between border-b border-hairline px-6 py-4">
+    <div>
+      <p class="font-mono text-[11px] uppercase tracking-wider text-mute">
+        {isAdmin ? 'ADMIN DIRECT UPLOAD' : 'CONTRIBUTE TO FYN'}
+      </p>
+      <h2 id="contribute-modal-title" class="text-[18px] font-semibold tracking-[-0.02em] text-ink">
+        Upload Notes PDF
+      </h2>
+    </div>
+    <button
+      type="button"
+      id="contribute-close-btn"
+      class="inline-flex h-8 w-8 items-center justify-center rounded-full border border-hairline bg-surface text-body hover:border-hairline-strong hover:text-ink cursor-pointer"
+      aria-label="Close upload dialog"
+    >
+      ✕
+    </button>
+  </div>
+
+  <form id="contribute-form" class="space-y-4 p-6" novalidate>
+    {requiresReview && (
+      <div class="rounded-[6px] border border-hairline bg-canvas px-3 py-2 text-[12px] text-body">
+        Submissions are reviewed by an admin before appearing publicly.
+      </div>
+    )}
+
+    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <div>
+        <label for="upload-semester" class="block text-[13px] font-medium text-ink">
+          Semester <span class="text-error">*</span>
+        </label>
+        <select
+          id="upload-semester"
+          name="semester"
+          required
+          class="mt-1.5 h-10 w-full rounded-[6px] border border-hairline bg-surface px-3 text-[14px] text-ink focus:border-link focus:outline-none"
+        >
+          {SYLLABUS.map((sem) => (
+            <option value={String(sem.id)}>{sem.label}</option>
+          ))}
+        </select>
+      </div>
+
+      <div>
+        <label for="upload-subject" class="block text-[13px] font-medium text-ink">
+          Subject <span class="text-error">*</span>
+        </label>
+        <select
+          id="upload-subject"
+          name="subjectCode"
+          required
+          class="mt-1.5 h-10 w-full rounded-[6px] border border-hairline bg-surface px-3 text-[14px] text-ink focus:border-link focus:outline-none"
+        >
+          <option value={GENERAL_SUBJECT_CODE}>{GENERAL_SUBJECT_NAME}</option>
+        </select>
+      </div>
+    </div>
+
+    <p id="upload-subject-hint" class="hidden rounded-[6px] border border-hairline bg-canvas px-3 py-2 text-[12px] text-mute">
+      Subjects for this semester are not configured yet — your PDF will be tagged under <strong class="font-medium text-ink">General / Unassigned Notes</strong>.
+    </p>
+
+    <div>
+      <label for="upload-title" class="block text-[13px] font-medium text-ink">
+        PDF Title <span class="text-error">*</span>
+      </label>
+      <input
+        id="upload-title"
+        name="title"
+        type="text"
+        required
+        minlength="2"
+        maxlength="140"
+        placeholder="e.g., Module 1 & 2 Handwritten Notes"
+        class="mt-1.5 h-10 w-full rounded-[6px] border border-hairline bg-surface px-3 text-[14px] text-ink placeholder:text-faint focus:border-link focus:outline-none"
+      />
+    </div>
+
+    <div>
+      <label for="upload-description" class="block text-[13px] font-medium text-ink">
+        Description <span class="text-mute font-normal">(optional)</span>
+      </label>
+      <textarea
+        id="upload-description"
+        name="description"
+        rows="2"
+        maxlength="500"
+        placeholder="Topics covered, unit numbers, textbook reference, or faculty notes..."
+        class="mt-1.5 w-full rounded-[6px] border border-hairline bg-surface p-3 text-[14px] text-ink placeholder:text-faint focus:border-link focus:outline-none"
+      ></textarea>
+    </div>
+
+    <div>
+      <label for="upload-file" class="block text-[13px] font-medium text-ink">
+        PDF File <span class="text-error">*</span>
+      </label>
+      <input
+        id="upload-file"
+        name="file"
+        type="file"
+        accept="application/pdf,.pdf"
+        required
+        class="mt-1.5 block w-full rounded-[6px] border border-hairline bg-surface px-3 py-2 text-[13px] text-body file:mr-3 file:rounded-[6px] file:border file:border-hairline file:bg-surface-soft file:px-3 file:py-1 file:text-[12px] file:font-medium file:text-ink hover:file:border-hairline-strong"
+      />
+      <p class="mt-1 font-mono text-[11px] text-mute">
+        PDF only · Max 20 MB
+      </p>
+    </div>
+
+    <div
+      id="upload-feedback"
+      class="hidden rounded-[6px] border px-3 py-2 text-[13px]"
+      role="alert"
+    ></div>
+
+    <div class="flex items-center justify-end gap-2 border-t border-hairline pt-4">
+      <button
+        type="button"
+        id="contribute-cancel-btn"
+        class="inline-flex h-9 items-center rounded-[6px] border border-hairline bg-surface px-3.5 text-[14px] font-medium text-ink hover:border-hairline-strong cursor-pointer"
+      >
+        Close
+      </button>
+      <button
+        type="submit"
+        id="contribute-submit-btn"
+        class="inline-flex h-9 items-center rounded-full bg-ink px-5 text-[14px] font-medium text-surface transition-opacity hover:opacity-85 disabled:opacity-50 cursor-pointer"
+      >
+        {requiresReview ? 'Submit for Review' : 'Upload PDF'}
+      </button>
+    </div>
+  </form>
+
+  <script
+    type="application/json"
+    id="fyn-syllabus-data"
+    set:html={JSON.stringify(syllabusPayload)}
+  />
+</dialog>
+
+<script>
+  interface SubjectEntry {
+    code: string;
+    name: string;
+  }
+  interface SemesterEntry {
+    id: number;
+    label: string;
+    shortLabel: string;
+    subjects: SubjectEntry[];
+  }
+
+  const dialog = document.getElementById('contribute-dialog');
+  const form = document.getElementById('contribute-form');
+  const semSelect = document.getElementById('upload-semester');
+  const subjectSelect = document.getElementById('upload-subject');
+  const subjectHint = document.getElementById('upload-subject-hint');
+  const feedbackEl = document.getElementById('upload-feedback');
+  const submitBtn = document.getElementById('contribute-submit-btn');
+  const closeBtn = document.getElementById('contribute-close-btn');
+  const cancelBtn = document.getElementById('contribute-cancel-btn');
+  const syllabusScript = document.getElementById('fyn-syllabus-data');
+  const defaultSubmitLabel = submitBtn?.textContent?.trim() || 'Upload PDF';
+
+  const syllabus: SemesterEntry[] = syllabusScript?.textContent
+    ? JSON.parse(syllabusScript.textContent)
+    : [];
+
+  function populateSubjects(semesterId: number, preferredSubject?: string) {
+    if (!(subjectSelect instanceof HTMLSelectElement)) return;
+    const sem = syllabus.find((item) => item.id === semesterId);
+    const subjects = sem?.subjects ?? [];
+
+    subjectSelect.replaceChildren();
+
+    if (subjects.length === 0) {
+      const opt = document.createElement('option');
+      opt.value = 'GENERAL';
+      opt.textContent = 'General / Unassigned Notes (Syllabus Pending)';
+      subjectSelect.appendChild(opt);
+      subjectHint?.classList.remove('hidden');
+      return;
+    }
+
+    subjectHint?.classList.add('hidden');
+    for (const subj of subjects) {
+      const opt = document.createElement('option');
+      opt.value = subj.code;
+      opt.textContent = `${subj.code} — ${subj.name}`;
+      subjectSelect.appendChild(opt);
+    }
+
+    const fallbackOpt = document.createElement('option');
+    fallbackOpt.value = 'GENERAL';
+    fallbackOpt.textContent = 'GENERAL — Other / Unlisted Subject';
+    subjectSelect.appendChild(fallbackOpt);
+
+    if (preferredSubject) {
+      const match = Array.from(subjectSelect.options).find(
+        (o) => o.value.toUpperCase() === preferredSubject.toUpperCase()
+      );
+      if (match) {
+        subjectSelect.value = match.value;
+      }
+    }
+  }
+
+  function showFeedback(message: string, isError: boolean) {
+    if (!feedbackEl) return;
+    feedbackEl.textContent = message;
+    feedbackEl.classList.remove(
+      'hidden',
+      'border-error',
+      'bg-error/5',
+      'text-error',
+      'border-link',
+      'bg-link-soft/40',
+      'text-link-deep'
+    );
+    if (isError) {
+      feedbackEl.classList.add('border-error', 'bg-error/5', 'text-error');
+    } else {
+      feedbackEl.classList.add('border-link', 'bg-link-soft/40', 'text-link-deep');
+    }
+  }
+
+  if (semSelect instanceof HTMLSelectElement) {
+    populateSubjects(Number(semSelect.value) || 1);
+    semSelect.addEventListener('change', () => {
+      populateSubjects(Number(semSelect.value) || 1);
+    });
+  }
+
+  document.addEventListener('click', (event) => {
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    const trigger = target.closest('[data-open-contribute]');
+    if (!trigger) return;
+
+    if (dialog instanceof HTMLDialogElement) {
+      const defaultSem = Number(trigger.getAttribute('data-default-semester') || '1') || 1;
+      const defaultSubj = trigger.getAttribute('data-default-subject') || '';
+      if (semSelect instanceof HTMLSelectElement) {
+        semSelect.value = String(defaultSem);
+        populateSubjects(defaultSem, defaultSubj);
+      }
+      feedbackEl?.classList.add('hidden');
+      dialog.showModal();
+    }
+  });
+
+  function closeModal() {
+    if (dialog instanceof HTMLDialogElement) {
+      dialog.close();
+    }
+  }
+
+  closeBtn?.addEventListener('click', closeModal);
+  cancelBtn?.addEventListener('click', closeModal);
+  dialog?.addEventListener('click', (event) => {
+    if (event.target === dialog) closeModal();
+  });
+
+  if (form instanceof HTMLFormElement) {
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      if (!(submitBtn instanceof HTMLButtonElement)) return;
+
+      const fileInput = document.getElementById('upload-file');
+      if (fileInput instanceof HTMLInputElement && fileInput.files?.[0]) {
+        const file = fileInput.files[0];
+        if (file.size > 20 * 1024 * 1024) {
+          showFeedback('PDF exceeds the 20 MB maximum file size.', true);
+          return;
+        }
+      }
+
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Uploading...';
+      feedbackEl?.classList.add('hidden');
+
+      try {
+        const formData = new FormData(form);
+        const res = await fetch('/api/notes', {
+          method: 'POST',
+          body: formData,
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          showFeedback(data.error || 'Upload failed. Please check your inputs.', true);
+          return;
+        }
+
+        if (data.pendingReview) {
+          showFeedback(
+            'Submitted for admin review! Your PDF will appear publicly once approved.',
+            false
+          );
+          form.reset();
+          if (semSelect instanceof HTMLSelectElement) {
+            populateSubjects(Number(semSelect.value) || 1);
+          }
+          return;
+        }
+
+        showFeedback('PDF published! Redirecting...', false);
+        const sem = data.note?.semester ?? formData.get('semester');
+        window.location.href = `/sem/${sem}`;
+      } catch {
+        showFeedback('Network error while uploading. Please try again.', true);
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = defaultSubmitLabel;
+      }
+    });
+  }
+</script>

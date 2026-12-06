@@ -1,0 +1,79 @@
+---
+import type { SemesterConfig } from '../data/syllabus';
+
+interface Props {
+  semester: SemesterConfig;
+  subjectNoteCounts: Record<string, number>;
+  canContribute?: boolean;
+}
+
+const { semester, subjectNoteCounts, canContribute = true } = Astro.props;
+const subjects = semester.subjects;
+---
+
+{subjects.length > 0 ? (
+  <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+    {subjects.map((subject) => {
+      const pdfCount = subjectNoteCounts[subject.code.toUpperCase()] ?? 0;
+      return (
+        <a
+          href={`/subject/${encodeURIComponent(subject.code)}?sem=${semester.id}`}
+          class="group flex flex-col justify-between rounded-[12px] border border-hairline bg-surface p-5 transition-all hover:border-ink elevation-whisper"
+        >
+          <div>
+            <div class="flex items-center justify-between gap-2">
+              <span class="rounded-[6px] border border-hairline bg-surface-soft px-2 py-0.5 font-mono text-[12px] font-medium text-ink">
+                {subject.code}
+              </span>
+              {subject.credits && (
+                <span class="font-mono text-[11px] text-mute">
+                  {subject.credits} credits
+                </span>
+              )}
+            </div>
+            <h3 class="mt-3 text-[17px] font-semibold tracking-[-0.02em] text-ink group-hover:text-link transition-colors">
+              {subject.name}
+            </h3>
+          </div>
+
+          <div class="mt-5 flex items-center justify-between border-t border-hairline pt-3 font-mono text-[12px]">
+            <span class="text-mute">Uploaded PDFs</span>
+            <span class="text-ink tabular-nums">
+              {pdfCount} {pdfCount === 1 ? 'PDF' : 'PDFs'} →
+            </span>
+          </div>
+        </a>
+      );
+    })}
+  </div>
+) : (
+  <div class="rounded-[12px] border border-hairline bg-surface p-6 sm:p-8">
+    <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+      <div class="max-w-xl">
+        <span class="inline-flex items-center rounded-[6px] border border-hairline bg-surface-soft px-2 py-0.5 font-mono text-[11px] uppercase tracking-wider text-mute">
+          SYLLABUS PENDING
+        </span>
+        <h2 class="mt-3 text-[20px] font-semibold tracking-[-0.02em] text-ink">
+          Subjects for {semester.label} haven't been added yet
+        </h2>
+        <p class="mt-1.5 text-[14px] leading-relaxed text-body">
+          The PESCE Mandya CSE subject codes and titles for {semester.label} are intentionally empty right now.
+          Once added to <code class="rounded bg-surface-soft px-1.5 py-0.5 font-mono text-[12px] text-ink">src/data/syllabus.ts</code>,
+          each subject card will appear here automatically.
+        </p>
+      </div>
+
+      {canContribute && (
+        <button
+          type="button"
+          data-open-contribute
+          data-default-semester={String(semester.id)}
+          data-default-subject="GENERAL"
+          class="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-ink px-4 text-[14px] font-medium text-surface transition-opacity hover:opacity-85 cursor-pointer self-start sm:self-center"
+        >
+          Upload General {semester.shortLabel} PDF
+        </button>
+      )}
+    </div>
+  </div>
+)}
